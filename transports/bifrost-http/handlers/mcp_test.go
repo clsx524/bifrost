@@ -1108,6 +1108,11 @@ func TestUseClientMetadataDocument_ReachesTheProvider(t *testing.T) {
 
 	req := pendingOAuthConfigToRequest(&schemas.OAuth2Config{UseClientMetadataDocument: true})
 	assert.True(t, req.UseClientMetadataDocument, "a config.json client's toggle survives to initiate-verification")
+
+	redirectURIOverride := "http://localhost:8765/api/oauth/callback"
+	req = pendingOAuthConfigToRequest(&schemas.OAuth2Config{RedirectURIOverride: redirectURIOverride})
+	require.NotNil(t, req.RedirectURIOverride)
+	assert.Equal(t, redirectURIOverride, *req.RedirectURIOverride)
 }
 
 // A proxied OAuth bootstrap held back before the proxy answers by what the caller can do: a
@@ -1156,6 +1161,8 @@ func TestOAuthBootstrapErrorStatus(t *testing.T) {
 	assert.Equal(t, fasthttp.StatusBadRequest, oauthBootstrapErrorStatus(fmt.Errorf("x: %w", oauth2.ErrProxiedDestinationBlocked)), "a destination refused before the proxy")
 	assert.Equal(t, fasthttp.StatusInternalServerError, oauthBootstrapErrorStatus(fmt.Errorf("x: %w", oauth2.ErrProxiedLookupUnavailable)), "a lookup outage the caller cannot fix by editing the request")
 	assert.Equal(t, fasthttp.StatusInternalServerError, oauthBootstrapErrorStatus(errors.New("discovery failed")))
+	assert.Equal(t, fasthttp.StatusBadRequest, oauthBootstrapErrorStatus(schemas.ErrInvalidOAuthRedirectURIOverride))
+	assert.Equal(t, fasthttp.StatusBadRequest, oauthBootstrapErrorStatus(oauth2.ErrRedirectURIOverrideWithClientMetadataDocument))
 }
 
 // capturingAddMCPManager records the config the add handler checks before its write, then refuses
