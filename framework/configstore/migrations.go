@@ -641,8 +641,8 @@ var configstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"add_model_router_meta_column"}, run: migrationAddModelRouterMetaColumn},
 	{IDs: []string{"add_disable_bifrost_user_agent_column"}, run: migrationAddDisableBifrostUserAgentColumn},
 	{IDs: []string{"add_coreweave_forge_key_config_column"}, run: migrationAddCoreWeaveForgeKeyConfigColumn},
-	{IDs: []string{"routing_rules_to_model_routers"}, run: migrationRoutingRulesToModelRouters},
 	{IDs: []string{"add_oauth_redirect_uri_override_column"}, run: migrationAddOAuthRedirectURIOverrideColumn},
+	{IDs: []string{"routing_rules_to_model_routers"}, run: migrationRoutingRulesToModelRouters},
 }
 
 // warpLogEmbeddingColumns are the semantic-search configuration columns added

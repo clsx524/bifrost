@@ -528,6 +528,7 @@ func TestOAuthRedirectURIOverride_DCRAuthorizeAndTokenExchangeUseExactURI(t *tes
 		dcrMCPClientID,
 		"https://mcp.clsx524.page/api/oauth/callback",
 		schemas.MCPAuthModeAdmin,
+		"",
 	)
 	require.NoError(t, err)
 	require.Equal(t, "https://mcp.clsx524.page/workspace/mcp-sessions/auth?flow="+flowID, userInitiation.AuthorizeURL)
