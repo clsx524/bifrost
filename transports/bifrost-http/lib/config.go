@@ -1871,6 +1871,9 @@ func validateClientConfig(cc *configstore.ClientConfig) error {
 	}
 	// The allowlist relaxes an SSRF guard, so a typo must stop startup rather
 	// than leave an entry that silently matches nothing.
+	if err := schemas.ValidateMCPToolPrefix(cc.MCPToolPrefix); err != nil {
+		return fmt.Errorf("mcp_tool_prefix: %w", err)
+	}
 	if _, err := network.ValidatePrivateTargetAllowlist(cc.MCPOAuthPrivateAllowlist); err != nil {
 		return fmt.Errorf("mcp_oauth_private_allowlist: %w", err)
 	}
@@ -2240,6 +2243,7 @@ func applyToolManagerToClientConfig(cc *configstore.ClientConfig, tm *schemas.MC
 		cc.MCPCodeModeBindingLevel = DefaultClientConfig.MCPCodeModeBindingLevel
 	}
 	cc.MCPDisableAutoToolInject = tm.DisableAutoToolInject
+	cc.MCPToolPrefix = tm.ToolPrefix
 	cc.MCPMaxInstructionsPerClient = tm.MaxInstructionsPerClient
 	cc.MCPMaxInstructionsTotal = tm.MaxInstructionsTotal
 	// client_config.mcp_code_mode_limits is a first-class setting, so an omitted
@@ -3716,6 +3720,7 @@ func applyMCPGlobalSettingsToClientConfig(ctx context.Context, config *Config, m
 		config.boot.client.MCPCodeModeBindingLevel,
 	)
 	mcpCfg.ToolManagerConfig.DisableAutoToolInject = config.boot.client.MCPDisableAutoToolInject
+	mcpCfg.ToolManagerConfig.ToolPrefix = config.boot.client.MCPToolPrefix
 	mcpCfg.ToolManagerConfig.MaxInstructionsPerClient = config.boot.client.MCPMaxInstructionsPerClient
 	mcpCfg.ToolManagerConfig.MaxInstructionsTotal = config.boot.client.MCPMaxInstructionsTotal
 	mcpCfg.ToolManagerConfig.CodeModeLimits = config.boot.client.MCPCodeModeLimits

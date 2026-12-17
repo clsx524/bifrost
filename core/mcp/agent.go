@@ -279,21 +279,38 @@ func (a *AgentModeExecutor) partitionToolCalls(
 			continue
 		}
 
-		toolName := *toolCall.Function.Name
-		client, _ := clientManager.GetClientForTool(ctx, toolName)
+		rawName := *toolCall.Function.Name
+		toolName := rawName
+		injected := false
+		if canonical, ok := canonicalInjectedToolName(ctx, rawName); ok {
+			toolName = canonical
+			injected = true
+		}
+		prefix := contextToolPrefix(ctx)
+		// When a prefix is configured, only names Bifrost actually injected are
+		// Bifrost's to run. An unprefixed name can be the caller's own local tool
+		// (the collision the prefix exists to avoid), so hand it back untouched.
+		recognizeBifrostTool := prefix == "" || injected
+
+		var client *schemas.MCPClientState
+		if recognizeBifrostTool {
+			client, _ = clientManager.GetClientForTool(ctx, toolName)
+		}
 		if client == nil {
-			// A connect call reaches no upstream tool: it hands back a
-			// sign-in link or connects, so the model gets either inline.
-			if clientManager.ConnectToolClient(ctx, toolName) != nil {
-				autoExecutableTools = append(autoExecutableTools, toolCall)
-				continue
+			if recognizeBifrostTool {
+				// A connect call reaches no upstream tool: it hands back a
+				// sign-in link or connects, so the model gets either inline.
+				if clientManager.ConnectToolClient(ctx, toolName) != nil {
+					autoExecutableTools = append(autoExecutableTools, toolCall)
+					continue
+				}
 			}
 			// Allow code mode list, read, and docs tools (all read-only operations)
-			if toolName == ToolTypeListToolFiles || toolName == ToolTypeReadToolFile || toolName == ToolTypeGetToolDocs {
+			if recognizeBifrostTool && (toolName == ToolTypeListToolFiles || toolName == ToolTypeReadToolFile || toolName == ToolTypeGetToolDocs) {
 				autoExecutableTools = append(autoExecutableTools, toolCall)
 				a.logger.Debug("Tool %s can be auto-executed", toolName)
 				continue
-			} else if toolName == ToolTypeExecuteToolCode {
+			} else if recognizeBifrostTool && toolName == ToolTypeExecuteToolCode {
 				// Build allowed auto-execution tools map for code mode validation
 				allClientNames, allowedAutoExecutionTools := buildAllowedAutoExecutionTools(ctx, clientManager)
 
@@ -363,12 +380,12 @@ func (a *AgentModeExecutor) partitionToolCalls(
 			// or a code mode tool. Tell it how to reach it rather than ending the turn on a call
 			// nothing can run. A tool the caller offered under that name is still the caller's, and
 			// is handed back without reading which code mode servers the caller reaches.
-			if !requestOffersTool(originalRequest, toolName) {
+			if !requestOffersTool(originalRequest, rawName) {
 				if !codeModeServersRead {
 					codeModeServers = codeModeServersFor(ctx, clientManager)
 					codeModeServersRead = true
 				}
-				if hint := codeModeCallHint(toolName, codeModeServers); hint != "" {
+				if hint := codeModeCallHint(rawName, codeModeServers, prefix); hint != "" {
 					a.logger.Debug("%s Tool %s points at code mode, answering with how to reach it", CodeModeLogPrefix, toolName)
 					guidedTools = append(guidedTools, toolCall)
 					guidedResults = append(guidedResults, createToolResultMessage(toolCall, "", errors.New(hint)))
@@ -421,10 +438,18 @@ func (a *AgentModeExecutor) executeToolCallsInParallel(
 			// tool invocation to tools_to_auto_execute (see AuthorizeCodeModeToolCall).
 			toolCtx.SetValue(schemas.BifrostContextKeyMCPUnattendedExecution, true)
 
+			// Execute under the canonical tool name; the assistant message and
+			// tool-call ID keep the prefixed name the model saw.
+			executionCall := toolCall
+			if executionCall.Function.Name != nil {
+				if canonical, ok := canonicalInjectedToolName(ctx, *executionCall.Function.Name); ok {
+					executionCall.Function.Name = schemas.Ptr(canonical)
+				}
+			}
 			// Create MCP request for this tool call
 			mcpRequest := &schemas.BifrostMCPRequest{
 				RequestType:                  schemas.MCPRequestTypeChatToolCall,
-				ChatAssistantMessageToolCall: &toolCall,
+				ChatAssistantMessageToolCall: &executionCall,
 			}
 
 			mcpResponse, toolErr := executeToolFunc(toolCtx, mcpRequest)

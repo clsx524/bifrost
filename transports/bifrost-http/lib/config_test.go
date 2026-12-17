@@ -20698,6 +20698,7 @@ var excludedGoFields = map[string]map[string]bool{
 		// deliberately without a deprecated client-level twin in the schema.
 		"mcp_max_instructions_per_client": true,
 		"mcp_max_instructions_total":      true,
+		"mcp_tool_prefix":                 true,
 		// Configured only as mcp.max_protocol_version and mcp.server_max_protocol_version.
 		"mcp_max_protocol_version":        true,
 		"mcp_server_max_protocol_version": true,
@@ -24606,6 +24607,55 @@ func TestOAuthPrivateAllowlistFromConfigFile(t *testing.T) {
 		err := validateClientConfig(&configstore.ClientConfig{MCPOAuthPrivateAllowlist: []string{entry}})
 		require.Error(t, err, entry)
 		assert.Contains(t, err.Error(), "mcp_oauth_private_allowlist")
+	}
+}
+
+// TestMCPToolPrefixFromConfigFile pins how tool_manager_config.tool_prefix flows
+// from config.json into client settings, persistence, and bifrost.Init's tool
+// manager config, and that the file hash notices it.
+func TestMCPToolPrefixFromConfigFile(t *testing.T) {
+	cc := &configstore.ClientConfig{MCPToolPrefix: "old_"}
+	applyToolManagerToClientConfig(cc, &schemas.MCPToolManagerConfig{MaxAgentDepth: 5})
+	assert.Empty(t, cc.MCPToolPrefix, "an omitted tool_prefix resets to the default when the file is applied")
+
+	applyToolManagerToClientConfig(cc, &schemas.MCPToolManagerConfig{MaxAgentDepth: 5, ToolPrefix: "bifrost_"})
+	assert.Equal(t, "bifrost_", cc.MCPToolPrefix)
+
+	initTestLogger()
+	store := createTestSQLiteConfigStore(t, t.TempDir())
+	ctx := context.Background()
+	require.NoError(t, store.UpdateClientConfig(ctx, cc))
+	persisted, err := store.GetClientConfig(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "bifrost_", persisted.MCPToolPrefix, "tool_prefix must round-trip through the store")
+	mcpFromStore, err := store.GetMCPConfig(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, mcpFromStore.ToolManagerConfig)
+	assert.Equal(t, "bifrost_", mcpFromStore.ToolManagerConfig.ToolPrefix)
+
+	cfg := &Config{ConfigStore: store, boot: &bootConfig{client: cc}}
+	mcpCfg := &schemas.MCPConfig{}
+	applyMCPGlobalSettingsToClientConfig(ctx, cfg, mcpCfg, false)
+	require.NotNil(t, mcpCfg.ToolManagerConfig)
+	assert.Equal(t, "bifrost_", mcpCfg.ToolManagerConfig.ToolPrefix)
+
+	base := &configstore.ClientConfig{}
+	baseHash, err := base.GenerateClientConfigHashWithToolManager(&schemas.MCPToolManagerConfig{})
+	require.NoError(t, err)
+	prefixedHash, err := base.GenerateClientConfigHashWithToolManager(&schemas.MCPToolManagerConfig{ToolPrefix: "bifrost_"})
+	require.NoError(t, err)
+	assert.NotEqual(t, baseHash, prefixedHash, "tool_prefix must take part in the tool manager file hash")
+	emptyClientHash, err := base.GenerateClientConfigHash()
+	require.NoError(t, err)
+	prefixedClientHash, err := (&configstore.ClientConfig{MCPToolPrefix: "bifrost_"}).GenerateClientConfigHash()
+	require.NoError(t, err)
+	assert.NotEqual(t, emptyClientHash, prefixedClientHash, "tool_prefix must take part in the client config hash")
+
+	require.NoError(t, validateClientConfig(&configstore.ClientConfig{MCPToolPrefix: "bifrost_"}))
+	for _, invalid := range []string{"bad prefix", "bifrost.", "bifrost/"} {
+		err := validateClientConfig(&configstore.ClientConfig{MCPToolPrefix: invalid})
+		require.Error(t, err, invalid)
+		assert.Contains(t, err.Error(), "mcp_tool_prefix")
 	}
 }
 

@@ -1658,6 +1658,9 @@ func (s *BifrostHTTPServer) ReloadClientConfigFromConfigStore(ctx context.Contex
 		); err != nil {
 			logger.Warn("failed to sync MCP tool manager config during client config reload: %v", err)
 		}
+		if err := s.Client.UpdateMCPToolPrefix(config.MCPToolPrefix); err != nil {
+			logger.Warn("failed to sync MCP tool prefix during client config reload: %v", err)
+		}
 		if err := s.Client.UpdateCodeModeLimits(config.MCPCodeModeLimits); err != nil {
 			logger.Warn("failed to sync code mode limits during client config reload: %v", err)
 		}

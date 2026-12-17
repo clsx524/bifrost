@@ -790,6 +790,12 @@ func (h *ConfigHandler) updateConfig(ctx *fasthttp.RequestCtx) {
 		SendError(ctx, fasthttp.StatusBadRequest, err.Error())
 		return
 	}
+	if _, present := clientConfigFields["mcp_tool_prefix"]; present {
+		if err := schemas.ValidateMCPToolPrefix(payload.ClientConfig.MCPToolPrefix); err != nil {
+			SendError(ctx, fasthttp.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	if mb := payload.ClientConfig.MCPOpenAPIMaxSpecMB; mb < 0 || mb > maxMCPOpenAPISpecMB {
 		SendError(ctx, fasthttp.StatusBadRequest, fmt.Sprintf("mcp_openapi_max_spec_mb must be between 0 (the default, 32) and %d", maxMCPOpenAPISpecMB))
 		return
@@ -896,6 +902,9 @@ func (h *ConfigHandler) updateConfig(ctx *fasthttp.RequestCtx) {
 
 	if payload.ClientConfig.MCPDisableAutoToolInject != currentConfig.MCPDisableAutoToolInject {
 		updatedConfig.MCPDisableAutoToolInject = payload.ClientConfig.MCPDisableAutoToolInject
+	}
+	if _, present := clientConfigFields["mcp_tool_prefix"]; present {
+		updatedConfig.MCPToolPrefix = payload.ClientConfig.MCPToolPrefix
 	}
 
 	// Empty means "not supplied" rather than "off", so an update that omits the field

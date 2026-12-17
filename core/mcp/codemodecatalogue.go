@@ -131,13 +131,17 @@ func codeModePointer(names []string) string {
 //
 // Without it the loop has no tool to run for the call and ends the turn with the call unexecuted,
 // so the user gets no answer; with it the model learns how to reach what it was looking for.
-func codeModeCallHint(name string, servers []codeModeServer) string {
+func codeModeCallHint(name string, servers []codeModeServer, prefix string) string {
 	if len(servers) == 0 {
 		return "" // not a code mode request
 	}
 	for _, tool := range []string{ToolTypeListToolFiles, ToolTypeReadToolFile, ToolTypeGetToolDocs, ToolTypeExecuteToolCode} {
-		if name != tool && strings.EqualFold(name, tool) {
-			return fmt.Sprintf("There is no tool named %s. The code mode tool with that name is %s: call %s instead.", name, tool, tool)
+		display := prefix + tool
+		if name == display {
+			continue
+		}
+		if strings.EqualFold(name, tool) || strings.EqualFold(name, display) {
+			return fmt.Sprintf("There is no tool named %s. The code mode tool with that name is %s: call %s instead.", name, display, display)
 		}
 	}
 	for _, server := range servers {
@@ -149,8 +153,8 @@ func codeModeCallHint(name string, servers []codeModeServer) string {
 			tool = firstModelVisibleTool(server)
 		}
 		return fmt.Sprintf("%s is an MCP server available through code mode, so it is not called as a tool. "+
-			"Find its tools with listToolFiles and readToolFile, then call one from executeToolCode, for example: result = %s.%s(...)",
-			server.name, server.name, tool)
+			"Find its tools with %s and %s, then call one from %s, for example: result = %s.%s(...)",
+			server.name, prefix+ToolTypeListToolFiles, prefix+ToolTypeReadToolFile, prefix+ToolTypeExecuteToolCode, server.name, tool)
 	}
 	return ""
 }

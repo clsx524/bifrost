@@ -136,6 +136,7 @@ type ClientConfig struct {
 	MCPMaxProtocolVersion                   string                                `json:"mcp_max_protocol_version,omitempty"`            // Global cap on the MCP protocol version offered to upstreams ("" or "auto" = newest)
 	MCPServerMaxProtocolVersion             string                                `json:"mcp_server_max_protocol_version,omitempty"`     // Cap on the MCP protocol version Bifrost's /mcp serves ("" or "auto" = newest)
 	MCPDisableAutoToolInject                bool                                  `json:"mcp_disable_auto_tool_inject"`                  // When true, MCP tools are not injected into requests by default
+	MCPToolPrefix                           string                                `json:"mcp_tool_prefix,omitempty"`                     // Prefix prepended to injected MCP tool names; empty disables prefixing
 	MCPEnableTempTokenAuth                  bool                                  `json:"mcp_enable_temp_token_auth"`                    // When true, scoped temp tokens can authorize MCP per-user OAuth and per-user-headers auth pages. User-mode flows never mint regardless.
 	HeaderFilterConfig                      *tables.GlobalHeaderFilterConfig      `json:"header_filter_config,omitempty"`                // Global header filtering configuration for x-bf-eh-* headers
 	AsyncJobResultTTL                       int                                   `json:"async_job_result_ttl"`                          // Default TTL for async job results in seconds (default: 3600 = 1 hour)
@@ -344,6 +345,9 @@ func (c *ClientConfig) GenerateClientConfigHash() (string, error) {
 	// Only hash non-default value to avoid legacy config hash churn on upgrade.
 	if c.MCPDisableAutoToolInject {
 		hash.Write([]byte("mcpDisableAutoToolInject:true"))
+	}
+	if c.MCPToolPrefix != "" {
+		hash.Write([]byte("mcpToolPrefix:" + c.MCPToolPrefix))
 	}
 
 	// Only hash non-default value to avoid legacy config hash churn on upgrade.
@@ -736,6 +740,9 @@ func (c *ClientConfig) GenerateClientConfigHashWithToolManager(tm *schemas.MCPTo
 		h.Write([]byte("toolMgrDisableAutoInject:true"))
 	} else {
 		h.Write([]byte("toolMgrDisableAutoInject:false"))
+	}
+	if tm.ToolPrefix != "" {
+		h.Write([]byte("toolMgrToolPrefix:" + tm.ToolPrefix))
 	}
 	// Only hash a non-default value, so a config written before this field existed keeps
 	// producing the same hash on upgrade.

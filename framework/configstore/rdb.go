@@ -357,6 +357,7 @@ func (s *RDBConfigStore) UpdateClientConfig(ctx context.Context, config *ClientC
 		MCPMaxProtocolVersion:                     config.MCPMaxProtocolVersion,
 		MCPServerMaxProtocolVersion:               config.MCPServerMaxProtocolVersion,
 		MCPDisableAutoToolInject:                  config.MCPDisableAutoToolInject,
+		MCPToolPrefix:                             config.MCPToolPrefix,
 		MCPEnableTempTokenAuth:                    config.MCPEnableTempTokenAuth,
 		AsyncJobResultTTL:                         config.AsyncJobResultTTL,
 		RequiredHeaders:                           config.RequiredHeaders,
@@ -704,6 +705,7 @@ func ReadClientConfig(ctx context.Context, db *gorm.DB) (*ClientConfig, error) {
 		MCPMaxProtocolVersion:                   dbConfig.MCPMaxProtocolVersion,
 		MCPServerMaxProtocolVersion:             dbConfig.MCPServerMaxProtocolVersion,
 		MCPDisableAutoToolInject:                dbConfig.MCPDisableAutoToolInject,
+		MCPToolPrefix:                           dbConfig.MCPToolPrefix,
 		MCPEnableTempTokenAuth:                  dbConfig.MCPEnableTempTokenAuth,
 		AsyncJobResultTTL:                       dbConfig.AsyncJobResultTTL,
 		RequiredHeaders:                         dbConfig.RequiredHeaders,
@@ -1586,6 +1588,7 @@ func (s *RDBConfigStore) GetMCPConfig(ctx context.Context) (*schemas.MCPConfig, 
 		OAuthPrivateAllowlist:    clientConfig.MCPOAuthPrivateAllowlist,
 		CodeModeBindingLevel:     schemas.CodeModeBindingLevel(clientConfig.MCPCodeModeBindingLevel),
 		DisableAutoToolInject:    clientConfig.MCPDisableAutoToolInject,
+		ToolPrefix:               clientConfig.MCPToolPrefix,
 	}
 	return &schemas.MCPConfig{
 		ToolManagerConfig: &toolManagerConfig,

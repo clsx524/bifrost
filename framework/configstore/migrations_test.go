@@ -2411,6 +2411,25 @@ func TestMigrationAddMCPCodeModeLimitsClientColumn(t *testing.T) {
 	require.NoError(t, migrationAddMCPCodeModeLimitsClientColumn(ctx, db, testMigrationLogger))
 }
 
+func TestMigrationAddClientConfigMCPToolPrefixColumn(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	ctx := context.Background()
+
+	require.NoError(t, db.Exec(`CREATE TABLE IF NOT EXISTS migrations (id VARCHAR(255) PRIMARY KEY)`).Error)
+	require.NoError(t, db.AutoMigrate(&tables.TableClientConfig{}))
+
+	require.NoError(t, db.Migrator().DropColumn(&tables.TableClientConfig{}, "mcp_tool_prefix"))
+	require.False(t, db.Migrator().HasColumn(&tables.TableClientConfig{}, "mcp_tool_prefix"))
+
+	require.NoError(t, migrationAddClientConfigMCPToolPrefixColumn(ctx, db, testMigrationLogger))
+	assert.True(t, db.Migrator().HasColumn(&tables.TableClientConfig{}, "mcp_tool_prefix"))
+
+	require.NoError(t, migrationAddClientConfigMCPToolPrefixColumn(ctx, db, testMigrationLogger))
+}
+
 // TestMigrationAddMCPPerUserDiscoveries pins the upgrade path: the per_user_discovery flag column,
 // the mcp_per_user_discoveries table with its instructions column (a discovery carries the
 // server's instructions alongside its tools) and the count columns a sessions listing reads, the

@@ -642,6 +642,7 @@ var configstoreMigrationSteps = []migrationStep{
 	{IDs: []string{"add_disable_bifrost_user_agent_column"}, run: migrationAddDisableBifrostUserAgentColumn},
 	{IDs: []string{"add_coreweave_forge_key_config_column"}, run: migrationAddCoreWeaveForgeKeyConfigColumn},
 	{IDs: []string{"add_oauth_redirect_uri_override_column"}, run: migrationAddOAuthRedirectURIOverrideColumn},
+	{IDs: []string{"add_client_config_mcp_tool_prefix_column"}, run: migrationAddClientConfigMCPToolPrefixColumn},
 	{IDs: []string{"routing_rules_to_model_routers"}, run: migrationRoutingRulesToModelRouters},
 }
 
@@ -16830,6 +16831,27 @@ func migrationAddMCPCodeModeLimitsClientColumn(ctx context.Context, db *gorm.DB,
 	}})
 	if err := m.Migrate(); err != nil {
 		return fmt.Errorf("error while running mcp code mode limits client column migration: %s", err.Error())
+	}
+	return nil
+}
+
+// migrationAddClientConfigMCPToolPrefixColumn adds the mcp_tool_prefix column to
+// config_client.
+func migrationAddClientConfigMCPToolPrefixColumn(ctx context.Context, db *gorm.DB, logger schemas.Logger) error {
+	migrationName := "add_client_config_mcp_tool_prefix_column"
+	logger.Info("[configstore] starting migration %s", migrationName)
+	defer logger.Info("[configstore] finished migration %s", migrationName)
+	m := migrator.New(db, migrator.DefaultOptions, []*migrator.Migration{{
+		ID: migrationName,
+		Migrate: func(tx *gorm.DB) error {
+			return addColumnIfNotExists(tx.WithContext(ctx), logger, &tables.TableClientConfig{}, "mcp_tool_prefix")
+		},
+		Rollback: func(tx *gorm.DB) error {
+			return dropColumnIfExists(tx.WithContext(ctx), logger, &tables.TableClientConfig{}, "mcp_tool_prefix")
+		},
+	}})
+	if err := m.Migrate(); err != nil {
+		return fmt.Errorf("error while running client config mcp tool prefix column migration: %s", err.Error())
 	}
 	return nil
 }

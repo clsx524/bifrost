@@ -11889,6 +11889,12 @@
           "description": "When true, MCP tools are not automatically injected into requests. Tools are only included when explicitly specified via request context filters or headers, such as x-bf-mcp-include-tools or x-bf-mcp-include-clients.",
           "default": false
         },
+        "tool_prefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]*$",
+          "description": "Prefix prepended to every MCP tool name Bifrost injects into a request (for example \"bifrost_\"), so Bifrost's tools never collide with or are shadowed by caller-provided MCP tools. Empty disables prefixing.",
+          "default": ""
+        },
         "max_instructions_per_client": {
           "type": "integer",
           "minimum": 0,

@@ -5088,6 +5088,19 @@ func (bifrost *Bifrost) UpdateToolManagerConfig(maxAgentDepth int, toolExecution
 	return nil
 }
 
+// UpdateMCPToolPrefix hot-reloads the prefix prepended to injected MCP tool names.
+// The empty string disables prefixing.
+func (bifrost *Bifrost) UpdateMCPToolPrefix(prefix string) error {
+	if err := schemas.ValidateMCPToolPrefix(prefix); err != nil {
+		return err
+	}
+	if bifrost.mcpManager == nil {
+		return fmt.Errorf("mcp is not configured in this bifrost instance")
+	}
+	bifrost.mcpManager.UpdateToolPrefix(prefix)
+	return nil
+}
+
 // UpdateCodeModeLimits hot-reloads the per-execution code mode limits. Zero fields
 // use their defaults and nil restores all defaults; invalid limits are rejected by
 // the code mode, which keeps its current limits.

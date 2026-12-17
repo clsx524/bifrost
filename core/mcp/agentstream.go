@@ -288,6 +288,14 @@ func (t *ToolsManager) hasAutoExecutableTools(ctx *schemas.BifrostContext, req *
 			continue
 		}
 		name := tool.Function.Name
+		injected := false
+		if canonical, ok := canonicalInjectedToolName(ctx, name); ok {
+			name = canonical
+			injected = true
+		}
+		if prefix := contextToolPrefix(ctx); prefix != "" && !injected {
+			continue
+		}
 		if name == ToolTypeListToolFiles || name == ToolTypeReadToolFile ||
 			name == ToolTypeGetToolDocs || name == ToolTypeExecuteToolCode {
 			return true

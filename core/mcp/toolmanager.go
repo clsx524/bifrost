@@ -123,6 +123,7 @@ type ToolsManager struct {
 	toolExecutionTimeout  atomic.Value
 	maxAgentDepth         atomic.Int32
 	disableAutoToolInject atomic.Bool
+	toolPrefix            atomic.Value
 	// Byte bounds on forwarded instructions; 0 means the built-in default.
 	maxInstructionsPerClient atomic.Int64
 	maxInstructionsTotal     atomic.Int64
@@ -243,6 +244,12 @@ func NewToolsManagerWithCodeMode(
 	manager.disableAutoToolInject.Store(config.DisableAutoToolInject)
 	manager.maxInstructionsPerClient.Store(int64(config.MaxInstructionsPerClient))
 	manager.maxInstructionsTotal.Store(int64(config.MaxInstructionsTotal))
+	if err := schemas.ValidateMCPToolPrefix(config.ToolPrefix); err != nil {
+		logger.Warn("%s ignoring invalid tool_prefix: %v", MCPLogPrefix, err)
+		manager.toolPrefix.Store("")
+	} else {
+		manager.toolPrefix.Store(config.ToolPrefix)
+	}
 
 	manager.logger.Info("%s tool manager initialized with tool execution timeout: %v, max agent depth: %d, and code mode binding level: %s", MCPLogPrefix, config.ToolExecutionTimeout.D(), config.MaxAgentDepth, config.CodeModeBindingLevel)
 	return manager
@@ -575,6 +582,10 @@ func (m *ToolsManager) ParseAndAddToolsToRequest(ctx *schemas.BifrostContext, re
 	// that has not added them yet, its server instructions.
 	callerDiscovery := m.clientManager.GetCallerDiscovery(ctx, !serverInstructionsInjected(ctx))
 	availableTools, connectNames := m.availableTools(ctx, callerDiscovery)
+	prefix := m.GetToolPrefix()
+	if prefix != "" {
+		setContextToolPrefix(ctx, prefix)
+	}
 	dropStaleConnectTools(ctx, req, connectNames)
 	// A connect tool counts as added only once it is in the request, so a
 	// caller's own tool of the same name is never taken back.
@@ -621,16 +632,19 @@ func (m *ToolsManager) ParseAndAddToolsToRequest(ctx *schemas.BifrostContext, re
 				}
 
 				toolName := mcpTool.Function.Name
+				mcpTool = prefixChatTool(mcpTool, prefix)
+				injectedName := mcpTool.Function.Name
 
-				isDuplicate := integrationDuplicateCheck(duplicateCheckMap, toolName, integrationUserAgentStr)
+				isDuplicate := integrationDuplicateCheck(duplicateCheckMap, injectedName, integrationUserAgentStr)
 				if !isDuplicate {
 					tools = append(tools, mcpTool)
 					recordAdded(toolName)
+					recordInjectedToolName(ctx, injectedName, toolName)
 					// Update the duplicate check map to prevent duplicates within MCP tools as well
-					markToolSeenInDuplicateCheckMap(duplicateCheckMap, toolName, integrationUserAgentStr)
+					markToolSeenInDuplicateCheckMap(duplicateCheckMap, injectedName, integrationUserAgentStr)
 				} else if refreshesCatalogueTool(ctx, toolName) {
 					if i := slices.IndexFunc(tools, func(tool schemas.ChatTool) bool {
-						return tool.Function != nil && tool.Function.Name == toolName
+						return tool.Function != nil && tool.Function.Name == injectedName
 					}); i >= 0 {
 						tools = slices.Clone(tools)
 						tools[i] = mcpTool
@@ -670,8 +684,10 @@ func (m *ToolsManager) ParseAndAddToolsToRequest(ctx *schemas.BifrostContext, re
 				}
 
 				toolName := mcpTool.Function.Name
+				mcpTool = prefixChatTool(mcpTool, prefix)
+				injectedName := mcpTool.Function.Name
 
-				isDuplicate := integrationDuplicateCheck(duplicateCheckMap, toolName, integrationUserAgentStr)
+				isDuplicate := integrationDuplicateCheck(duplicateCheckMap, injectedName, integrationUserAgentStr)
 				if !isDuplicate {
 					responsesTool := mcpTool.ToResponsesTool()
 					if responsesTool.Name == nil {
@@ -679,10 +695,11 @@ func (m *ToolsManager) ParseAndAddToolsToRequest(ctx *schemas.BifrostContext, re
 					}
 					tools = append(tools, *responsesTool)
 					recordAdded(toolName)
-					markToolSeenInDuplicateCheckMap(duplicateCheckMap, toolName, integrationUserAgentStr)
+					recordInjectedToolName(ctx, injectedName, toolName)
+					markToolSeenInDuplicateCheckMap(duplicateCheckMap, injectedName, integrationUserAgentStr)
 				} else if refreshesCatalogueTool(ctx, toolName) {
 					if i := slices.IndexFunc(tools, func(tool schemas.ResponsesTool) bool {
-						return tool.Name != nil && *tool.Name == toolName
+						return tool.Name != nil && *tool.Name == injectedName
 					}); i >= 0 {
 						tools = slices.Clone(tools)
 						tools[i] = *mcpTool.ToResponsesTool()
@@ -721,10 +738,19 @@ func dropStaleConnectTools(ctx *schemas.BifrostContext, req *schemas.BifrostRequ
 	}
 	ctx.SetValue(addedConnectToolsKey, kept)
 	stale := func(name string) bool {
-		if _, ok := offered[name]; ok {
+		canonical := name
+		if prefix := contextToolPrefix(ctx); prefix != "" && strings.HasPrefix(name, prefix) {
+			canonical = strings.TrimPrefix(name, prefix)
+		}
+		if _, ok := offered[canonical]; ok {
 			return false
 		}
-		return slices.Contains(added, name)
+		return slices.Contains(added, canonical)
+	}
+	for _, name := range added {
+		if _, ok := offered[name]; !ok {
+			forgetInjectedToolName(ctx, name)
+		}
 	}
 	switch {
 	case req.ChatRequest != nil && req.ChatRequest.Params != nil:
@@ -788,6 +814,9 @@ func (m *ToolsManager) addServerInstructionsToRequest(ctx *schemas.BifrostContex
 	instructions := aggregateWithCodeModePointer(callerDiscovery.Instructions, m.instructionCaps(), codeModeClients)
 	if instructions == "" {
 		return
+	}
+	if prefix := m.GetToolPrefix(); prefix != "" {
+		instructions = prefixToolReferences(instructions, prefix)
 	}
 
 	switch req.RequestType {
@@ -1538,6 +1567,20 @@ func (m *ToolsManager) UpdateCodeModeLimits(limits *schemas.MCPCodeModeLimits) {
 	}
 }
 
+// GetToolPrefix returns the prefix prepended to injected MCP tool names.
+func (m *ToolsManager) GetToolPrefix() string {
+	if prefix, ok := m.toolPrefix.Load().(string); ok {
+		return prefix
+	}
+	return ""
+}
+
+// UpdateToolPrefix replaces the prefix prepended to injected MCP tool names.
+// The empty string disables prefixing. Callers validate the prefix first.
+func (m *ToolsManager) UpdateToolPrefix(prefix string) {
+	m.toolPrefix.Store(prefix)
+}
+
 // UpdateConfig updates tool manager configuration atomically.
 // This method is safe to call concurrently from multiple goroutines.
 func (m *ToolsManager) UpdateConfig(config *schemas.MCPToolManagerConfig) {
@@ -1563,6 +1606,9 @@ func (m *ToolsManager) UpdateConfig(config *schemas.MCPToolManagerConfig) {
 	m.disableAutoToolInject.Store(config.DisableAutoToolInject)
 	m.maxInstructionsPerClient.Store(int64(config.MaxInstructionsPerClient))
 	m.maxInstructionsTotal.Store(int64(config.MaxInstructionsTotal))
+	if config.ToolPrefix != "" {
+		m.toolPrefix.Store(config.ToolPrefix)
+	}
 
 	m.logger.Info("%s tool manager configuration updated with tool execution timeout: %v, max agent depth: %d, and code mode binding level: %s", MCPLogPrefix, config.ToolExecutionTimeout.D(), config.MaxAgentDepth, config.CodeModeBindingLevel)
 }

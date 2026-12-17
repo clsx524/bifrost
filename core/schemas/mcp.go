@@ -513,6 +513,9 @@ type MCPToolManagerConfig struct {
 	MaxInstructionsTotal  int                `json:"max_instructions_total,omitempty"`
 	CodeModeLimits        *MCPCodeModeLimits `json:"code_mode_limits,omitempty"`        // Per-execution code mode budgets; nil keeps the defaults
 	OAuthPrivateAllowlist []string           `json:"oauth_private_allowlist,omitempty"` // Private hosts, IPs and CIDRs the MCP OAuth chain may reach for clients registered with admin auth
+	// ToolPrefix is prepended to every MCP tool name Bifrost injects into a
+	// request. Empty keeps the historical unprefixed names.
+	ToolPrefix string `json:"tool_prefix,omitempty"`
 }
 
 // MCPCodeModeLimits bounds a single code mode execution. A zero field uses its default.
@@ -524,6 +527,18 @@ type MCPCodeModeLimits struct {
 	MaxToolCalls    int `json:"max_tool_calls,omitempty"`
 	MaxValueBytes   int `json:"max_value_bytes,omitempty"`
 	MaxNestingDepth int `json:"max_nesting_depth,omitempty"`
+}
+
+// ValidateMCPToolPrefix checks a prefix prepended to injected MCP tool names.
+// The empty string disables prefixing.
+func ValidateMCPToolPrefix(prefix string) error {
+	for _, r := range prefix {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
+			continue
+		}
+		return fmt.Errorf("mcp tool prefix %q contains invalid character %q; only letters, digits, '_' and '-' are allowed", prefix, r)
+	}
+	return nil
 }
 
 // WithDefaults returns a copy with every zero field set to its default.

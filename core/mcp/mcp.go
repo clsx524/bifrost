@@ -503,6 +503,12 @@ func (m *MCPManager) UpdateCodeModeLimits(limits *schemas.MCPCodeModeLimits) {
 	m.toolsManager.UpdateCodeModeLimits(limits)
 }
 
+// UpdateToolPrefix replaces the prefix prepended to injected MCP tool names.
+// The empty string disables prefixing.
+func (m *MCPManager) UpdateToolPrefix(prefix string) {
+	m.toolsManager.UpdateToolPrefix(prefix)
+}
+
 // UpdateToolManagerConfig updates the configuration for the tool manager.
 // This allows runtime updates to settings like execution timeout and max agent depth.
 //
